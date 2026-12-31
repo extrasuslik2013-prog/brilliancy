@@ -48,4 +48,14 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: Engine/sfbridge.h
         OTHER_LDFLAGS: ["-lc++"]
-    scheme: {}
+    scheme:
+      testTargets: [UITests]
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Brilliancy
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES

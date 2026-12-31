@@ -7,3 +7,5 @@ Resources/Stockfish-license.txt
 Info.plist
 *.ipa
 __pycache__/
+*.tmp
+shots/

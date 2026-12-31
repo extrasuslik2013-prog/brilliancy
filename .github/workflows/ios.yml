@@ -36,19 +36,35 @@ jobs:
           zip -qry Brilliancy.ipa Payload && ls -lh Brilliancy.ipa
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Brilliancy latest build" --notes "Unsigned IPA, rebuilt on every push."
           gh release upload latest Brilliancy.ipa --clobber
-      - name: Screenshots in the simulator
+
+  ui:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Prepare
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_16*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          ID=$(xcrun simctl list devices available | grep -E "iPhone 1[67] Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID" &
+          scripts/fetch-engine.sh & F=$!
+          brew install xcodegen
+          wait $F
+          xcodegen generate
+      - name: Touch tests
         run: |
           set -o pipefail
-          ID=$(xcrun simctl list devices available | grep -E "iPhone 1[67] Pro \(" | tail -1 | grep -oE "[0-9A-F-]{36}")
-          xcrun simctl boot "$ID" &
-          xcodebuild -project Brilliancy.xcodeproj -scheme Brilliancy -configuration Release -sdk iphonesimulator \
-            -destination "id=$ID" -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build | grep -E "error|\*\*"
-          wait; xcrun simctl bootstatus "$ID"
-          xcrun simctl install "$ID" build/Build/Products/Release-iphonesimulator/Brilliancy.app
-          G=e2e4,e7e5,g1f3,d7d6,d2d4,c8g4,d4e5,g4f3,d1f3,d6e5,f1c4,g8f6,f3b3,d8e7,b1c3,c7c6,c1g5,b7b5,c3b5,c6b5,c4b5,b8d7,e1c1,a8d8,d1d7,d8d7,h1d1,e7e6,b5d7,f6d7,b3b8
+          xcodebuild test -project Brilliancy.xcodeproj -scheme Brilliancy -sdk iphonesimulator -destination "id=$ID" \
+            -derivedDataPath build ARCHS=arm64 | grep -E "error:|Test Case|\*\*"
+      - name: Screenshots
+        if: always()
+        run: |
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Brilliancy.app
           shot() { xcrun simctl launch --terminate-running-process "$ID" com.brilliancy.app "${@:3}"; sleep "$2"; xcrun simctl io "$ID" screenshot "$1.png"; }
-          shot brilliant 60 -demo $G
-          shot summary 60 -demo $G -summary
+          shot brilliant 25 -demo e2e4,e7e5,g1f3,d7d6,f1c4,c8g4,b1c3,g7g6,f3e5
           shot blunder 15 -demo e2e4,e7e5,f1c4,b8c6,d1h5,g8f6
-          shot start 5 -demo none
-          gh release upload latest brilliant.png summary.png blunder.png start.png --clobber
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Brilliancy latest build" --notes "Unsigned IPA, rebuilt on every push."
+          gh release upload latest brilliant.png blunder.png --clobber

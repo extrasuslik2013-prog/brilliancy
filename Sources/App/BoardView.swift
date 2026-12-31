@@ -101,6 +101,8 @@ struct BoardView: View {
             }
             .contentShape(Rectangle())
             .gesture(touch(cell))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("board")
         }
         .aspectRatio(1, contentMode: .fit)
         .onChange(of: game.cursor) { selected = nil; promotion = nil }

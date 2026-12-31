@@ -25,6 +25,7 @@ struct ContentView: View {
                 evalBar
                 BoardView(game: game, flipped: flipped, showHint: hint)
                     .frame(maxWidth: 640)
+                    .layoutPriority(1)
                 coach.padding(.horizontal, 12)
                 moveList
                 controls.padding(.horizontal, 12)
@@ -122,7 +123,7 @@ struct ContentView: View {
             }
             .onChange(of: game.cursor, initial: true) { withAnimation { proxy.scrollTo(max(0, game.cursor - 1) / 2) } }
         }
-        .frame(maxHeight: .infinity)
+        .frame(minHeight: 80, maxHeight: .infinity)
     }
 
     private func moveButton(_ i: Int) -> some View {
