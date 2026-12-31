@@ -1,0 +1,71 @@
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok   " : "FAIL ", what); if !ok { failures += 1 } }
+
+func perft(_ p: Position, _ d: Int) -> Int {
+    let m = p.legalMoves()
+    return d == 1 ? m.count : m.reduce(0) { $0 + perft(p.applying($1), d - 1) }
+}
+
+/// Plays SAN text by matching it against generated SAN, which tests both directions.
+func play(_ text: String) -> [Move] {
+    var p = Position.start, out: [Move] = []
+    for t in text.split(separator: " ") {
+        guard let m = p.legalMoves().first(where: { p.san($0) == t }) else { check(false, "SAN \(t)"); break }
+        out.append(m); p = p.applying(m)
+    }
+    return out
+}
+
+func reviewAll(_ moves: [Move], ms: Int) async -> [Review] {
+    var p = Position.start, positions = [p], analyses: [Analysis] = []
+    for m in moves { p = p.applying(m); positions.append(p) }
+    for i in 0...moves.count {
+        if let e = positions[i].ending { analyses.append(.over(e)) }
+        else { analyses.append(await SFEngine.shared.analyze(moves: moves.prefix(i).map(\.uci), ms: ms)!) }
+    }
+    return moves.indices.map { i in
+        let re = i > 0 && positions[i - 1].capturedSquare(moves[i - 1]) != nil && moves[i - 1].to == moves[i].to
+        return Classifier.review(positions[i], moves[i], before: analyses[i], after: analyses[i + 1], recapture: re)
+    }
+}
+
+// Move generator against published node counts.
+let kiwi = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
+for (fen, d, n) in [(Position.startFEN, 3, 8902), (kiwi, 3, 97862),
+                    ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 4, 43238),
+                    ("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", 3, 9467),
+                    ("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8", 3, 62379)] {
+    check(perft(Position(fen: fen)!, d) == n, "perft \(n)")
+}
+
+let started = await withCheckedContinuation { c in
+    SFEngine.shared.start(netDirectory: CommandLine.arguments[1], threads: 2) { c.resume(returning: $0) }
+}
+check(started, "engine starts")
+
+let opera = play("e4 e5 Nf3 d6 d4 Bg4 dxe5 Bxf3 Qxf3 dxe5 Bc4 Nf6 Qb3 Qe7 Nc3 c6 Bg5 b5 Nxb5 cxb5 Bxb5+ Nbd7 O-O-O Rd8 Rxd7 Rxd7 Rd1 Qe6 Bxd7+ Nxd7 Qb8+ Nxb8 Rd8#")
+let legal = play("e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#")
+let scholar = play("e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#")
+if started {
+    for (name, moves) in [("opera", opera), ("legal", legal), ("scholar", scholar)] {
+        let r = await reviewAll(moves, ms: 500)
+        print("--", name)
+        for (m, x) in zip(moves, r) { print("  ", m.uci, x.rating.title, String(format: "-%.0f%%", x.loss * 100), x.detail) }
+        switch name {
+        case "opera":
+            check(r[30].rating == .brilliant, "16.Qb8+ is brilliant")
+            check(r[29].rating != .brilliant && r[31].rating == .best, "forced recapture is just best")
+            check(r[0].rating == .best || r[0].rating == .good, "1.e4 is fine")
+        case "legal":
+            check(r[8].rating == .brilliant, "5.Nxe5 is brilliant")
+            check(r[9].rating == .blunder, "5...Bxd1 is a blunder")
+        default:
+            check(r[5].rating == .blunder, "3...Nf6 is a blunder")
+            check(!r[6].rating.isBad && r[6].detail == "Checkmate.", "mate is a good move")
+        }
+    }
+}
+print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

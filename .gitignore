@@ -1,0 +1,9 @@
+build/
+vendor-tmp/
+Engine/Stockfish/
+Resources/nets/
+Resources/Stockfish-license.txt
+*.xcodeproj
+Info.plist
+*.ipa
+__pycache__/
