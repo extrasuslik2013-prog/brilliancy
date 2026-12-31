@@ -121,7 +121,12 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 12)
             }
-            .onChange(of: game.cursor, initial: true) { withAnimation { proxy.scrollTo(max(0, game.cursor - 1) / 2) } }
+            .task(id: game.cursor) {
+                // A row added by this move has to be laid out before it can be scrolled to.
+                try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled else { return }
+                withAnimation { proxy.scrollTo(max(0, game.cursor - 1) / 2, anchor: .bottom) }
+            }
         }
         .frame(minHeight: 80, maxHeight: .infinity)
     }

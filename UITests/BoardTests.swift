@@ -48,4 +48,18 @@ final class BoardTests: XCTestCase {
         launch("e2e4,e7e5,g1f3,b8c6,f1c4,g8f6")
         drag("e1", "g1"); see("White king g1"); see("White rook f1")
     }
+
+    private func moveIsVisible(_ san: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", san)).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 5), san)
+        expectation(for: NSPredicate { _, _ in row.frame.maxY <= self.app.buttons["Undo"].frame.minY }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+    }
+
+    func testMoveListFollowsTheGame() {
+        launch("e2e4,e7e5,g1f3,d7d6,f1c4,c8g4,b1c3,g7g6,f3e5,g4d1")
+        moveIsVisible("Bxd1")
+        tap("c4", "f7"); moveIsVisible("Bxf7+")
+        tap("e8", "e7"); tap("c3", "d5"); moveIsVisible("Nd5#")
+    }
 }
