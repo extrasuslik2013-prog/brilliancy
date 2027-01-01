@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -47,8 +48,10 @@ void sf_analyze(const char* fen, const char* moves, int movetime_ms, long long m
     std::vector<std::string> list;
     std::istringstream is(moves);
     for (std::string m; is >> m;) list.push_back(m);
-    engine->set_on_update_full([fn, ctx](const Engine::InfoFull& i) {
-        if (!i.bound.empty() || i.pv.empty()) return;
+    struct Exact { int depth, cp, has_mate, mate; };
+    std::map<std::string, Exact> exact;
+    engine->set_on_update_full([fn, ctx, exact](const Engine::InfoFull& i) mutable {
+        if (i.pv.empty()) return;
         int cp = 0, has_mate = 0, mate = 0;
         if (i.score.is<Score::Mate>()) {
             const int plies = i.score.get<Score::Mate>().plies;
@@ -60,7 +63,11 @@ void sf_analyze(const char* fen, const char* moves, int movetime_ms, long long m
             cp = i.score.get<Score::InternalUnits>().value;
         }
         const std::string first(i.pv.substr(0, i.pv.find(' ')));
-        fn(ctx, int(i.multiPV), i.depth, cp, has_mate, mate, first.c_str());
+        Exact e{i.depth, cp, has_mate, mate};
+        // The move being searched when time runs out only has a bound. Its last finished score is better.
+        if (i.bound.empty()) exact[first] = e;
+        else if (auto it = exact.find(first); it != exact.end()) e = it->second;
+        fn(ctx, int(i.multiPV), e.depth, e.cp, e.has_mate, e.mate, first.c_str());
     });
     engine->set_position(fen, list);
     Search::LimitsType limits;
