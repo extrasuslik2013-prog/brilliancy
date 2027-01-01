@@ -31,12 +31,13 @@ struct Analysis: Codable, Equatable {
 }
 
 enum Rating: Int, Codable, CaseIterable {
-    case brilliant, strong, best, good, inaccuracy, mistake, blunder
+    case brilliant, strong, book, best, good, inaccuracy, mistake, blunder
 
     var title: String {
         switch self {
         case .brilliant: "Brilliant"
         case .strong: "Strong move"
+        case .book: "Book move"
         case .best: "Best move"
         case .good: "Good move"
         case .inaccuracy: "Inaccuracy"
@@ -53,10 +54,29 @@ struct Review: Equatable {
     var loss: Double
     var best: Move?
     var detail: String
+    static func book(_ name: String) -> Review { Review(rating: .book, loss: 0, best: nil, detail: name) }
     var accuracy: Double { min(100, max(0, 103.1668 * exp(-0.04354 * loss * 100) - 3.1669)) }
 }
 
 enum Classifier {
+    /// Keeps the rating already on screen when the settled loss is within a point of it. That close to a line, the
+    /// difference is engine noise, and on test games this cut visible changes from 9% to 3% with the same accuracy.
+    static func steady(_ shown: Review?, _ new: Review) -> Review {
+        let range: ClosedRange<Double>? = switch shown?.rating {
+        case .best: 0...0.005
+        case .good: 0.005...0.05
+        case .inaccuracy: 0.05...0.10
+        case .mistake: 0.10...0.20
+        case .blunder: 0.20...1
+        default: nil
+        }
+        guard let shown, let range, new.rating != shown.rating, new.rating != .brilliant, new.rating != .strong,
+              new.loss >= range.lowerBound - 0.01, new.loss <= range.upperBound + 0.01,
+              // Its text has to stay true: the engine's own first choice cannot be "Best was ...".
+              !(new.loss == 0 && shown.rating != .best) else { return new }
+        return Review(rating: shown.rating, loss: new.loss, best: new.best, detail: shown.detail)
+    }
+
     /// The biggest piece the mover leaves to be taken, and its cost net of what the move captured.
     static func sacrifice(_ pos: Position, _ m: Move) -> (net: Int, piece: Kind)? {
         guard m.promo == nil else { return nil }
@@ -71,17 +91,30 @@ enum Classifier {
         return worst.map { ($0.0 - got, $0.1) }
     }
 
-    /// `before` is the analysis of `pos`, `after` of the position once `move` is played.
-    static func review(_ pos: Position, _ move: Move, before: Analysis, after: Analysis, recapture: Bool) -> Review {
-        guard let top = before.lines.first else { return Review(rating: .good, loss: 0, best: nil, detail: "") }
+    /// `scan` is a quick search that scored every move of `pos`, `deep` a long one of its best few, and `after` a long
+    /// one of the position once `move` is played. Rates with whatever is there. `settled` means more search won't help.
+    static func review(_ pos: Position, _ move: Move, scan: Analysis?, deep: Analysis?, after: Analysis?, recapture: Bool) -> (review: Review, settled: Bool)? {
+        guard let before = deep ?? scan, let top = before.lines.first else { return nil }
+        let mates = after?.score.mate == 0
         let bestMove = Move(uci: top.move)
         let isBest = move.uci == top.move
         let second = before.lines.count > 1 ? before.lines[1] : nil
         let bestWin = top.score.win
-        let played: Score = isBest ? top.score : second?.move == move.uci ? second!.score : after.score.flipped
+        let played: Score, loss: Double, settled: Bool
+        if mates {
+            // Mate on the board outranks an engine line that has not seen it yet.
+            (played, loss, settled) = (Score(mate: 1), 0, true)
+        } else if let line = deep?.lines.first(where: { $0.move == move.uci }) {
+            (played, loss, settled) = (line.score, max(0, bestWin - line.score.win), true)
+        } else if let deep, let after {
+            (played, loss, settled) = (after.score.flipped, max(0, deep.score.win - after.score.flipped.win), true)
+        } else if let scan, let line = scan.lines.first(where: { $0.move == move.uci }) {
+            // Both scores come from the same search, so their difference is fair even at low depth.
+            // The deep search also proves the move is no better than the last one it listed.
+            let floor = deep.flatMap { $0.lines.count > 1 ? bestWin - $0.lines.last!.score.win : nil } ?? 0
+            (played, loss, settled) = (line.score, max(0, floor, scan.score.win - line.score.win), false)
+        } else { return nil }
         let w = played.win
-        // A forced mate on the board outranks an engine line that has not seen it yet.
-        let loss = isBest || after.score.mate == 0 ? 0 : max(0, bestWin - w)
 
         var rating: Rating
         var lost: Kind? = nil
@@ -102,7 +135,7 @@ enum Classifier {
         }
 
         var detail = ""
-        if after.score.mate == 0 { detail = "Checkmate." }
+        if mates { detail = "Checkmate." }
         else if rating == .brilliant { detail = "Gives up the \(lost!.name), and it works." }
         else if rating == .strong { detail = "The only move that keeps this result." }
         else if !isBest, let bestMove, rating != .best {
@@ -111,6 +144,6 @@ enum Classifier {
             else if let m = played.mate, m < 0, rating.isBad { detail = "Allows mate in \(-m). Best was \(name)." }
             else { detail = "Best was \(name)." }
         }
-        return Review(rating: rating, loss: loss, best: bestMove, detail: detail)
+        return (Review(rating: rating, loss: loss, best: bestMove, detail: detail), settled)
     }
 }

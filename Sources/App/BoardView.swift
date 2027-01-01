@@ -5,6 +5,7 @@ extension Rating {
         switch self {
         case .brilliant: Color(red: 0.11, green: 0.73, blue: 0.67)
         case .strong: Color(red: 0.36, green: 0.56, blue: 0.80)
+        case .book: Color(red: 0.72, green: 0.53, blue: 0.38)
         case .best: Color(red: 0.42, green: 0.68, blue: 0.26)
         case .good: Color(red: 0.54, green: 0.69, blue: 0.45)
         case .inaccuracy: Color(red: 0.93, green: 0.72, blue: 0.13)
@@ -24,6 +25,7 @@ struct Badge: View {
             switch rating {
             case .brilliant: glyph("!!")
             case .strong: glyph("!")
+            case .book: Image(systemName: "book.fill").font(.system(size: size * 0.48, weight: .bold))
             case .best: Image(systemName: "star.fill").font(.system(size: size * 0.52, weight: .bold))
             case .good: Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .black))
             case .inaccuracy: glyph("?!")

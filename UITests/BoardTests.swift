@@ -32,9 +32,18 @@ final class BoardTests: XCTestCase {
         // Every move ends up rated: the card for the last move shows a rating.
         let rated = NSPredicate(format: "label CONTAINS 'Nf3' AND label CONTAINS 'move'")
         XCTAssert(app.staticTexts.matching(rated).firstMatch.waitForExistence(timeout: 40))
+        XCTAssert(app.staticTexts["Nf3  Book move"].exists)
         app.buttons["Undo"].tap(); see("White knight g1")
         app.buttons["Back"].tap(); see("Black pawn e7")
         app.buttons["Next"].tap(); see("Black pawn e5")
+    }
+
+    /// With the position already scanned, the rating is there as soon as the move is.
+    func testRatingIsInstant() {
+        launch("e2e4,e7e5,f1c4,b8c6,d1h5")
+        sleep(12)
+        tap("g8", "f6")
+        XCTAssert(app.staticTexts["Nf6  Blunder"].waitForExistence(timeout: 1.5))
     }
 
     func testPromotion() {

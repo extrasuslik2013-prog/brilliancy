@@ -66,5 +66,6 @@ jobs:
           shot() { xcrun simctl launch --terminate-running-process "$ID" com.brilliancy.app "${@:3}"; sleep "$2"; xcrun simctl io "$ID" screenshot "$1.png"; }
           shot brilliant 25 -demo e2e4,e7e5,g1f3,d7d6,f1c4,c8g4,b1c3,g7g6,f3e5
           shot blunder 15 -demo e2e4,e7e5,f1c4,b8c6,d1h5,g8f6
+          shot book 12 -demo e2e4,c7c5,g1f3,d7d6,d2d4,c5d4,f3d4,g8f6,b1c3,a7a6
           gh release view latest >/dev/null 2>&1 || gh release create latest --title "Brilliancy latest build" --notes "Unsigned IPA, rebuilt on every push."
-          gh release upload latest brilliant.png blunder.png --clobber
+          gh release upload latest brilliant.png blunder.png book.png --clobber

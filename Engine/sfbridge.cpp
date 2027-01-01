@@ -40,7 +40,7 @@ int sf_start(const char* net_dir, int threads, int hash_mb) {
     return 1;
 }
 
-void sf_analyze(const char* fen, const char* moves, int movetime_ms, int max_depth, int multipv, sf_line_fn fn, void* ctx) {
+void sf_analyze(const char* fen, const char* moves, int movetime_ms, long long max_nodes, int max_depth, int multipv, sf_line_fn fn, void* ctx) {
     if (!engine) return;
     engine->wait_for_search_finished();
     set_option("MultiPV", std::to_string(multipv));
@@ -66,6 +66,7 @@ void sf_analyze(const char* fen, const char* moves, int movetime_ms, int max_dep
     Search::LimitsType limits;
     limits.startTime = now();
     limits.movetime = movetime_ms;
+    limits.nodes = max_nodes;  // 0 means no limit
     limits.depth = max_depth;
     engine->go(limits);
     engine->wait_for_search_finished();

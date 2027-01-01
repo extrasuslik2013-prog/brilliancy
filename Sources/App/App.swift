@@ -116,7 +116,6 @@ struct ContentView: View {
                             moveButton(i)
                             if i + 1 < game.moves.count { moveButton(i + 1) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                         }
-                        .id(i / 2)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -125,7 +124,7 @@ struct ContentView: View {
                 // A row added by this move has to be laid out before it can be scrolled to.
                 try? await Task.sleep(for: .milliseconds(60))
                 guard !Task.isCancelled else { return }
-                withAnimation { proxy.scrollTo(max(0, game.cursor - 1) / 2, anchor: .bottom) }
+                withAnimation { proxy.scrollTo(max(0, game.cursor - 1) / 2 * 2, anchor: .bottom) }
             }
         }
         .frame(minHeight: 80, maxHeight: .infinity)
@@ -189,8 +188,8 @@ struct SummaryView: View {
                     }
                 }
             } footer: {
-                let left = game.reviews.filter { $0 == nil }.count
-                if left > 0 { Text("Still rating \(left) move\(left == 1 ? "" : "s").") }
+                let left = game.settled.filter { !$0 }.count
+                if left > 0 { Text("Double-checking \(left) move\(left == 1 ? "" : "s").") }
             }
         }
     }
